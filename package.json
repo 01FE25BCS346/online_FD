@@ -1,0 +1,13 @@
+{
+  "name": "food-delivery-db",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "sql.js": "^1.17.0",
+    "sqlite3": "^5.1.7"
+  }
+}
