@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Online Food Delivery Database Portal</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f9; color: #1e293b; }
+    header { background: #0f172a; color: #fff; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    .container { max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; }
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .tab-btn { padding: 0.6rem 1.2rem; border: none; background: #e2e8f0; cursor: pointer; border-radius: 6px; font-weight: 600; }
+    .tab-btn.active { background: #2563eb; color: #fff; }
+    .card { background: #fff; padding: 1.25rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1.5rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.9rem; }
+    th, td { border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; text-align: left; }
+    th { background: #f1f5f9; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 0.85rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+    select, input, textarea, button { padding: 0.5rem; border-radius: 5px; border: 1px solid #cbd5e1; font-size: 0.95rem; }
+    button.primary { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; }
+    .badge { background: #dbeafe; color: #1e40af; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Online Food Delivery Database System</h2>
+    <span>Connected Full-Stack SQLite + Express</span>
+  </header>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showTab('queries-tab', this)">1. Required SQL Queries (i-v)</button>
+      <button class="tab-btn" onclick="showTab('tables-tab', this)">2. Database Tables (10+ Rows Each)</button>
+      <button class="tab-btn" onclick="showTab('order-tab', this)">3. Place New Order (Live Insert)</button>
+      <button class="tab-btn" onclick="showTab('console-tab', this)">4. Custom SQL Console</button>
+    </div>
+
+    <div id="queries-tab" class="tab-content">
+      <div class="card">
+        <label><strong>Select Required Query Concept:</strong></label><br><br>
+        <select id="query-select" style="width: 100%;" onchange="runSelectedQuery()"></select>
+        <div id="query-meta" style="margin-top: 1rem;"></div>
+        <div id="query-result"></div>
+      </div>
+    </div>
+
+    <div id="tables-tab" class="tab-content" style="display:none;">
+      <div class="card">
+        <label><strong>Inspect Table Data:</strong></label>
+        <select id="table-select" onchange="renderSelectedTable()"></select>
+        <span id="table-count" class="badge" style="margin-left: 0.5rem;"></span>
+        <div id="table-data" style="overflow-x:auto;"></div>
+      </div>
+    </div>
+
+    <div id="order-tab" class="tab-content" style="display:none;">
+      <div class="card">
+        <h3>Create Transactional Order (Updates ORDERS & ORDER_ITEM)</h3>
+        <form id="order-form" class="grid" onsubmit="submitOrder(event)">
+          <input type="number" id="o_id" placeholder="Order ID (e.g. 113)" value="113" required />
+          <input type="date" id="o_date" value="2026-12-22" required />
+          <select id="o_pay">
+            <option value="UPI">UPI</option>
+            <option value="Card">Card</option>
+            <option value="Cash">Cash</option>
+            <option value="Wallet">Wallet</option>
+          </select>
+          <select id="o_status">
+            <option value="Placed">Placed</option>
+            <option value="Delivered">Delivered</option>
+          </select>
+          <input type="number" id="o_cust" placeholder="Customer ID (1-10)" value="1" required />
+          <input type="text" id="o_addr" placeholder="Delivery Address" value="Flat 101, Palm Meadows, Whitefield" required />
+          <input type="number" id="o_agent" placeholder="Agent ID (1-10)" value="5" required />
+          <input type="number" id="o_rest" placeholder="Restaurant ID (1-10)" value="1" required />
+          <input type="text" id="o_dish" placeholder="Dish Name (exact)" value="Paneer Tikka" required />
+          <input type="number" id="o_qty" placeholder="Quantity" value="2" required />
+          <input type="number" step="0.01" id="o_price" placeholder="Unit Price" value="280" required />
+          <button type="submit" class="primary">Submit Order</button>
+        </form>
+        <p id="order-msg"></p>
+      </div>
+    </div>
+
+    <div id="console-tab" class="tab-content" style="display:none;">
+      <div class="card">
+        <h3>Execute Any SQL Query</h3>
+        <textarea id="custom-sql" rows="4" style="width:100%;">SELECT * FROM VW_RESTAURANT_PERFORMANCE;</textarea><br><br>
+        <button class="primary" onclick="runCustomSql()">Run SQL</button>
+        <div id="custom-result" style="overflow-x:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allTablesData = new Array();
+
+    function showTab(tabId, btn) {
+      document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById(tabId).style.display = 'block';
+      btn.classList.add('active');
+      if (tabId === 'tables-tab') loadTables();
+    }
+
+    function renderTableHTML(rows) {
+      if (!rows || rows.length === 0) return '<p>No rows returned.</p>';
+      const cols = Object.keys(rows.at(0));
+      return `<table>
+        <thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(r => `<tr>${cols.map(c => `<td>${r[c] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>`;
+    }
+
+    async function loadQueries() {
+      const res = await fetch('/api/queries');
+      const queries = await res.json();
+      const sel = document.getElementById('query-select');
+      sel.innerHTML = Object.entries(queries).map(([id, q]) =>
+        `<option value="${id}">[${q.category}] ${q.title}</option>`
+      ).join('');
+      runSelectedQuery();
+    }
+
+    async function runSelectedQuery() {
+      const id = document.getElementById('query-select').value;
+      const res = await fetch(`/api/queries/${id}`);
+      const data = await res.json();
+      document.getElementById('query-meta').innerHTML = `
+        <p><span class="badge">${data.category}</span></p>
+        <p><strong>Justification:</strong> ${data.justification}</p>
+        <pre>${data.sql.trim()}</pre>
+      `;
+      document.getElementById('query-result').innerHTML = renderTableHTML(data.rows);
+    }
+
+    async function loadTables() {
+      const res = await fetch('/api/tables');
+      allTablesData = await res.json();
+      const sel = document.getElementById('table-select');
+      sel.innerHTML = allTablesData.map((t, idx) =>
+        `<option value="${idx}">${t.table} (${t.count} records)</option>`
+      ).join('');
+      renderSelectedTable();
+    }
+
+    function renderSelectedTable() {
+      const idx = Number(document.getElementById('table-select').value);
+      const tbl = allTablesData.at(idx);
+      document.getElementById('table-count').textContent = `${tbl.count} Records`;
+      document.getElementById('table-data').innerHTML = renderTableHTML(tbl.rows);
+    }
+
+    async function submitOrder(e) {
+      e.preventDefault();
+      const payload = {
+        order_id: Number(document.getElementById('o_id').value),
+        order_date: document.getElementById('o_date').value,
+        payment_mode: document.getElementById('o_pay').value,
+        status: document.getElementById('o_status').value,
+        customer_id: Number(document.getElementById('o_cust').value),
+        delivery_address: document.getElementById('o_addr').value,
+        agent_id: Number(document.getElementById('o_agent').value),
+        restaurant_id: Number(document.getElementById('o_rest').value),
+        dish_name: document.getElementById('o_dish').value,
+        quantity: Number(document.getElementById('o_qty').value),
+        unit_price: Number(document.getElementById('o_price').value)
+      };
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      document.getElementById('order-msg').textContent = data.error ? `Error: ${data.error}` : data.message;
+    }
+
+    async function runCustomSql() {
+      const sql = document.getElementById('custom-sql').value;
+      const res = await fetch('/api/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sql })
+      });
+      const data = await res.json();
+      const out = document.getElementById('custom-result');
+      if (data.error) out.innerHTML = `<p style="color:red;">${data.error}</p>`;
+      else if (data.rows) out.innerHTML = renderTableHTML(data.rows);
+      else out.innerHTML = `<p style="color:green;">${data.message}</p>`;
+    }
+
+    loadQueries();
+  </script>
+</body>
+</html>
